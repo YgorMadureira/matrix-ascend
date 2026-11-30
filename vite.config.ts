@@ -12,6 +12,13 @@ export default defineConfig(({ mode }) => ({
       overlay: false,
     },
   },
+  // `npm run preview` + túnel da Cloudflare (compartilhar-portal.bat): o Vite
+  // recusa hosts desconhecidos, então o domínio do túnel precisa estar liberado.
+  preview: {
+    port: 4173,
+    strictPort: true,
+    allowedHosts: [".trycloudflare.com"],
+  },
   plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
   resolve: {
     alias: {
