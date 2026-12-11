@@ -8,6 +8,7 @@ import {
   parseBrDate,
   mapCollaboratorRow,
   mapLeaderRow,
+  normalizarSoc,
   parseSpreadsheet,
 } from './csvParser';
 import * as XLSX from 'xlsx';
@@ -185,6 +186,34 @@ describe('csvParser — mapCollaboratorRow', () => {
     expect(row.soc).toBe('');
     expect(row.opsid).toBe('');
     expect(row.admission_date).toBeNull();
+  });
+
+  // Formato da planilha do RH a partir de 12/2026 (MODELO.xlsx). Entre 21/10
+  // e 08/12/2026 OPS_ID e LIDER_EMAIL não eram reconhecidos e a unidade vinha
+  // "SOC-SP8" — cada pessoa entrou duplicada, sem OPS ID e sem líder.
+  it('lê o formato novo do RH: OPS_ID, LIDER_EMAIL, EQUIPAMENTO e UNIDADE com "SOC-"', () => {
+    const header = ['ops_id', 'colaborador', 'unidade', 'setor', 'turno', 'situacao', 'genero', 'admissao', 'equipamento', 'lider_email', 'bpo', 'cargo'];
+    const cells = ['OPS123456', 'Ana Souza', 'SOC-SP08', 'PROCESSAMENTO', 'T1', 'Ativo', 'FEMININO', '10/01/2024', 'SORTER_CBS_AREA', 'lider.um@shopee.com', 'SPX', 'AUXILIAR DE LOGISTICA I'];
+    expect(mapCollaboratorRow(cells, header)).toEqual({
+      name: 'ANA SOUZA',
+      gender: 'FEMININO',
+      role: 'AUXILIAR DE LOGISTICA I',
+      soc: 'SP8',
+      opsid: 'OPS123456',
+      bpo: 'SPX',
+      shift: 'T1',
+      sector: 'PROCESSAMENTO',
+      leader: 'LIDER.UM@SHOPEE.COM',
+      activity: 'SORTER_CBS_AREA',
+      admission_date: '2024-01-10',
+    });
+  });
+
+  it('normalizarSoc: tira o prefixo "SOC-" e o zero à esquerda', () => {
+    expect(normalizarSoc('SOC-SP8')).toBe('SP8');
+    expect(normalizarSoc('soc sp08')).toBe('SP8');
+    expect(normalizarSoc('SP10')).toBe('SP10');
+    expect(normalizarSoc('SC1')).toBe('SC1');
   });
 });
 

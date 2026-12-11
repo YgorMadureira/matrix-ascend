@@ -43,3 +43,6 @@ mesclagem_duplicados_*.xlsx
 # Script do Apps Script com SPREADSHEET_ID e e-mails internos (Briefing PTS) —
 # nunca commitar: o repositório e público.
 script briefing.txt
+
+# Planilha modelo do novo formato do ABS — tem nomes reais de colaboradores.
+MODELO.xlsx

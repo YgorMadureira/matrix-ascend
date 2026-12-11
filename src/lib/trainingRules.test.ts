@@ -356,8 +356,23 @@ describe('trainingRules — isCollaboratorTrained', () => {
       expect(collaboratorArea('PROCESSAMENTO', true, activity)).toBe('ASM');
     });
 
+    // Formato novo da planilha do RH (12/2026): o Sorter vem na coluna
+    // EQUIPAMENTO como "SORTER_CBS_AREA" / "SORTER_PTL_AREA" (SP2, SP8) ou
+    // "Sorter" (SP8), com SETOR = PROCESSAMENTO.
+    it.each(['SORTER_CBS_AREA', 'SORTER_PTL_AREA', 'Sorter'])(
+      'EQUIPAMENTO "%s" (formato novo) bota a pessoa no grupo ASM',
+      (activity) => {
+        expect(collaboratorArea('PROCESSAMENTO', true, activity)).toBe('ASM');
+      }
+    );
+
+    it('"Arm Sorter" não começa com SORTER — continua Processamento', () => {
+      expect(collaboratorArea('PROCESSAMENTO', true, 'Arm Sorter')).toBe('PROCESSAMENTO');
+    });
+
     it('sem sorting na SOC, continua Processamento mesmo com activity de Sorter', () => {
       expect(collaboratorArea('PROCESSAMENTO', false, 'ASM | Chutes')).toBe('PROCESSAMENTO');
+      expect(collaboratorArea('PROCESSAMENTO', false, 'SORTER_CBS_AREA')).toBe('PROCESSAMENTO');
     });
 
     it('Processamento comum (sem activity de Sorter) continua Processamento', () => {

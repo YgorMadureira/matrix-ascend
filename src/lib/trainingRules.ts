@@ -425,9 +425,14 @@ export type StatArea = MacroArea | typeof OTHER_AREA;
  * "ASM | Chutes" (RJ2), "ASM - Looping C (Zona 1)" (SP8), "ASM Nível 1"
  * (SP2) — por isso a checagem é só o prefixo "ASM" seguido de fronteira de
  * palavra, tolerante ao separador que vier depois.
+ *
+ * No formato novo da planilha do RH (12/2026) a activity vem da coluna
+ * EQUIPAMENTO, e o Sorter aparece como "SORTER_CBS_AREA", "SORTER_PTL_AREA"
+ * ou "Sorter" — prefixo "SORTER", sem fronteira (o "_" é letra para o \b).
+ * Espelho: public.collaborator_group_area() (migração 20261211_01).
  */
 function isAsmActivity(activity: string | null | undefined): boolean {
-  return /^ASM\b/i.test((activity || '').trim());
+  return /^(ASM\b|SORTER)/i.test((activity || '').trim());
 }
 
 /**

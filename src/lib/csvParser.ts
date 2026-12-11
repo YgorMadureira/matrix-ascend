@@ -225,23 +225,36 @@ export function mapLeaderRow(cells: string[], header: string[]): LeaderCsvRow {
     activity: getFieldUpper(cells, header, ['atividade', 'activity', 'funcao real']),
     shift: getFieldUpper(cells, header, ['turno', 'shift', 'periodo']),
     leader: getFieldUpper(cells, header, ['gestor', 'manager', 'responsavel', 'responsável', 'lider direto']),
-    soc: getField(cells, header, ['soc', 'unidade', 'unit']).toUpperCase().replace(/^([A-Z]+)0([0-9]+)$/, '$1$2'),
+    soc: normalizarSoc(getField(cells, header, ['soc', 'unidade', 'unit'])),
   };
 }
 
-/** Mapeia uma linha de CSV para os campos de collaborators, usando os aliases de coluna conhecidos. */
+/**
+ * SOC em maiúsculo, sem o prefixo "SOC-" que a planilha do RH usou na troca
+ * de formato (21/10 a 08/12/2026) e sem zero à esquerda no número:
+ * "SOC-SP08" → "SP8". Mesma regra de public.abs_soc_normalizada() no banco.
+ */
+export function normalizarSoc(raw: string): string {
+  return raw.trim().toUpperCase().replace(/^SOC[\s_-]*/, '').replace(/^([A-Z]+)0([0-9]+)$/, '$1$2');
+}
+
+/**
+ * Mapeia uma linha de CSV para os campos de collaborators, usando os aliases
+ * de coluna conhecidos — inclusive os do formato novo da planilha do RH
+ * (MODELO.xlsx: OPS_ID, LIDER_EMAIL, EQUIPAMENTO, UNIDADE "SOC-SP8").
+ */
 export function mapCollaboratorRow(cells: string[], header: string[]): CollaboratorCsvRow {
   return {
     name: getFieldUpper(cells, header, ['colaborador', 'nome', 'name', 'colaboradores']),
     gender: getFieldUpper(cells, header, ['genero', 'gênero', 'gender', 'sexo']),
     role: getFieldUpper(cells, header, ['cargo', 'role', 'funcao', 'função']),
-    soc: getField(cells, header, ['soc', 'unidade', 'unit']).toUpperCase().replace(/^([A-Z]+)0([0-9]+)$/, '$1$2'),
-    opsid: getField(cells, header, ['opsid', 'ops id', 'matricula', 'id']),
+    soc: normalizarSoc(getField(cells, header, ['soc', 'unidade', 'unit'])),
+    opsid: getField(cells, header, ['opsid', 'ops id', 'ops_id', 'matricula', 'id']),
     bpo: getFieldUpper(cells, header, ['bpo', 'empresa']),
     shift: getFieldUpper(cells, header, ['turno', 'shift', 'periodo']),
     sector: getFieldUpper(cells, header, ['setor', 'sector', 'area', 'área']),
-    leader: getFieldUpper(cells, header, ['lider', 'líder', 'leader', 'gestor']),
-    activity: getFieldUpper(cells, header, ['atividade', 'activity', 'funcao real']),
+    leader: getFieldUpper(cells, header, ['lider_email', 'lider email', 'lider', 'líder', 'leader', 'gestor']),
+    activity: getFieldUpper(cells, header, ['atividade', 'activity', 'funcao real', 'equipamento']),
     admission_date: parseBrDate(getField(cells, header, ['data de admissão', 'data de admissao', 'data admissao', 'admissao', 'admission'])),
   };
 }
