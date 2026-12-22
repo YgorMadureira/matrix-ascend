@@ -55,6 +55,10 @@ interface Collaborator {
   activity?: string | null;
   /** Só para as exportações. */
   bpo?: string | null;
+  /** Só para as exportações — data ISO (aaaa-mm-dd) vinda do ABS ou do cadastro de onboarding. */
+  admission_date?: string | null;
+  /** Só para as exportações — true = cadastrado pela tela de onboarding, fora da lista ativa (ABS). */
+  is_onboarding?: boolean | null;
 }
 
 interface Training {
@@ -208,7 +212,7 @@ async function carregarBaseRelatorios(socs: string[] | null): Promise<BaseRelato
     Promise.all(Array.from({ length: paginasPara(cColabs.count) }, (_, i) => {
       const q = supabase
         .from('collaborators')
-        .select('id, name, soc, sector, shift, role, leader, email, is_leader, leader_id, activity, bpo')
+        .select('id, name, soc, sector, shift, role, leader, email, is_leader, leader_id, activity, bpo, admission_date, is_onboarding')
         // Ordenar por nome NÃO basta para paginar: nomes se repetem (25 casos
         // em SP8), e com empate o Postgres pode devolver a mesma linha em duas
         // páginas e pular outra. Duas linhas com o mesmo id viram chaves React
@@ -843,6 +847,17 @@ export default function ReportsPage() {
   // de novo os colaboradores e TODAS as assinaturas do banco, de todas as
   // unidades, página por página — e sem ordenação estável, o que podia
   // repetir uma assinatura e perder outra entre as páginas.
+  // Colunas extras das duas exportações: data de admissão (dd/mm/aaaa) e
+  // de onde o cadastro veio — a lista ativa (planilha ABS, sincronizada às
+  // 05h) ou a tela de onboarding (cadastro manual, que a sincronização não
+  // remove). A data é formatada a partir do texto, sem new Date(), para não
+  // voltar um dia por causa do fuso.
+  const formatarAdmissao = (iso?: string | null) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || '');
+  };
+  const origemCadastro = (c: Collaborator) => (c.is_onboarding ? 'ONBOARDING' : 'LISTA ATIVA');
+
   const baseParaExportar = () => {
     // Mesma ordem do ORDER BY sector, shift, name que a busca fazia no
     // banco: vazio por último.
@@ -885,7 +900,7 @@ export default function ReportsPage() {
       // Gera CSV — a coluna de treinamentos assinados mostra, para cada
       // pendente, o que ele JÁ tem, que é a primeira pergunta de quem abre
       // o arquivo ("por que essa pessoa está aqui?").
-      const headers = ['Nome', 'Setor/Area', 'Turno', 'Cargo', 'Lider', 'SOC', 'BPO', 'Treinamentos ja assinados'];
+      const headers = ['Nome', 'Setor/Area', 'Turno', 'Cargo', 'Lider', 'SOC', 'BPO', 'Data de admissao', 'Origem do cadastro', 'Treinamentos ja assinados'];
       const rows = pending.map(c => [
         c.name || '',
         c.sector || '',
@@ -894,6 +909,8 @@ export default function ReportsPage() {
         c.leader || '',
         c.soc || '',
         c.bpo || '',
+        formatarAdmissao(c.admission_date),
+        origemCadastro(c),
         [...new Set(tiposDe(c.id))].join(' | '),
       ]);
 
@@ -948,7 +965,9 @@ export default function ReportsPage() {
         return;
       }
 
-      const headers = ['Nome', 'Setor/Area', 'Turno', 'Cargo', 'Lider', 'SOC', 'BPO', 'Status', 'Treinamentos ja assinados'];
+      const headers = ['Nome', 'Setor/Area', 'Turno', 'Cargo', 'Lider', 'SOC', 'BPO', 'Data de admissao', 'Origem do cadastro', 'Status', 'Treinamentos ja assinados'];
+      // Posição da coluna Status — usada na contagem do aviso final.
+      const COL_STATUS = headers.indexOf('Status');
       const rows = allCollabsForExport.map(c => {
         const treinado = isCollaboratorTrained(c.sector, tiposDe(c.id), sorterDe(c.soc), c.activity, c.is_leader);
         return [
@@ -959,6 +978,8 @@ export default function ReportsPage() {
           c.leader || '',
           c.soc || '',
           c.bpo || '',
+          formatarAdmissao(c.admission_date),
+          origemCadastro(c),
           treinado ? 'CERTIFICADO' : 'PENDENTE',
           [...new Set(tiposDe(c.id))].join(' | '),
         ];
@@ -981,7 +1002,7 @@ export default function ReportsPage() {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
-      const treinados = rows.filter(r => r[7] === 'CERTIFICADO').length;
+      const treinados = rows.filter(r => r[COL_STATUS] === 'CERTIFICADO').length;
       toast.success(`${allCollabsForExport.length} colaboradores exportados (${treinados} certificados, ${allCollabsForExport.length - treinados} pendentes)!`);
     } catch (err) {
       console.error('Erro ao exportar:', err);

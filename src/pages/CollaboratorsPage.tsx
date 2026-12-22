@@ -5,7 +5,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Plus, Upload, Download, Trash2, Search, Edit2, Users, UserCheck, Crown, Percent, ChevronLeft, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { RefreshCw } from 'lucide-react';
-import { parseDelimitedText, parseSpreadsheet, mapCollaboratorRow, mapLeaderRow } from '@/lib/csvParser';
+import { parseDelimitedText, parseSpreadsheet, mapCollaboratorRow, mapLeaderRow, dataAdmissaoBruta } from '@/lib/csvParser';
+import { conferirDatasDaImportacao, validarDataAdmissaoBr, validarDataAdmissaoIso, type ProblemaData } from '@/lib/admissionDate';
+import { AdmissionDateAlert } from '@/components/AdmissionDateAlert';
 
 interface Collaborator {
   id: string;
@@ -63,6 +65,10 @@ export default function CollaboratorsPage() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
+  // Trava da data de admissão: enquanto houver itens aqui, o aviso fica
+  // aberto e nada foi gravado. Ver src/lib/admissionDate.ts.
+  const [problemasData, setProblemasData] = useState<ProblemaData[]>([]);
+  const [origemProblemaData, setOrigemProblemaData] = useState<'arquivo' | 'formulario'>('arquivo');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectedSoc, setSelectedSoc] = useState('');
   const [selectedLeader, setSelectedLeader] = useState('');
@@ -412,9 +418,24 @@ export default function CollaboratorsPage() {
   const handleSave = async () => {
     const isLeaderForm = currentTab === 'lideres';
     const payload: Record<string, unknown> = { ...form, is_leader: isLeaderForm };
-    if (!payload.admission_date) {
-      delete payload.admission_date;
+
+    // Trava da data de admissão — antes de qualquer gravação. O campo de data
+    // do navegador aceita digitar ano com 5 ou 6 dígitos ("20206"), e era
+    // assim que datas impossíveis chegavam ao banco.
+    const conferida = validarDataAdmissaoIso(form.admission_date);
+    if (!conferida.ok) {
+      const [a, m, d] = (form.admission_date || '').split('-');
+      setOrigemProblemaData('formulario');
+      setProblemasData([{
+        registro: null,
+        nome: form.name || '',
+        valor: d && m && a ? `${d}/${m}/${a}` : form.admission_date,
+        motivo: conferida.motivo,
+      }]);
+      return;
     }
+    if (conferida.iso) payload.admission_date = conferida.iso;
+    else delete payload.admission_date;
     // O e-mail é a chave do vínculo com o time — guardar em minúsculo evita
     // que "Maria.Souza@" e "maria.souza@" virem dois líderes diferentes.
     payload.email = (form.email || '').trim().toLowerCase() || null;
@@ -647,9 +668,33 @@ export default function CollaboratorsPage() {
 
       const isUploadingToOnboarding = currentTab === 'onboarding';
 
+      // ── Trava da data de admissão ─────────────────────────────
+      // Confere TODAS as linhas antes de enviar qualquer uma. Uma única data
+      // fora de dd/mm/aaaa (ano com 5 dígitos, dia que não existe, formato
+      // trocado) segura a lista inteira: nada vai ao banco e o aviso mostra
+      // cada linha a corrigir. Antes, a data errada era descartada em
+      // silêncio e o onboarding gravava a data de HOJE no lugar.
+      const linhasComNome = rawRows
+        .map(cells => ({ cells, nome: mapCollaboratorRow(cells, header).name }))
+        .filter(l => l.nome && l.nome.length > 1);
+      const problemas = conferirDatasDaImportacao(
+        linhasComNome.map(l => ({ nome: l.nome, dataBruta: dataAdmissaoBruta(l.cells, header) }))
+      );
+      if (problemas.length > 0) {
+        console.warn(`[CSV] Importação bloqueada: ${problemas.length} data(s) de admissão fora do padrão.`);
+        setOrigemProblemaData('arquivo');
+        setProblemasData(problemas);
+        e.target.value = '';
+        return;
+      }
+
       const rows = rawRows.map(cells => {
         const mapped = mapCollaboratorRow(cells, header);
         const row: any = { ...mapped };
+        // A data já passou pela trava acima; a versão conferida substitui a
+        // de parseBrDate, que é mais permissiva.
+        const conferida = validarDataAdmissaoBr(dataAdmissaoBruta(cells, header));
+        row.admission_date = conferida.ok ? conferida.iso : null;
         // Sem data de admissão informada, onboarding assume hoje (horário de Brasília).
         if (!row.admission_date) {
           if (isUploadingToOnboarding) {
@@ -881,6 +926,11 @@ export default function CollaboratorsPage() {
 
   return (
     <div className="space-y-6">
+      <AdmissionDateAlert
+        problemas={problemasData}
+        origem={origemProblemaData}
+        onClose={() => setProblemasData([])}
+      />
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
         <div>
           {!isBpo && (

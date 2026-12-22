@@ -238,6 +238,17 @@ export function normalizarSoc(raw: string): string {
   return raw.trim().toUpperCase().replace(/^SOC[\s_-]*/, '').replace(/^([A-Z]+)0([0-9]+)$/, '$1$2');
 }
 
+/** Nomes aceitos para a coluna de data de admissão. */
+const COLUNAS_ADMISSAO = ['data de admissão', 'data de admissao', 'data admissao', 'admissao', 'admission'];
+
+/**
+ * O texto da data de admissão como veio no arquivo, sem conversão — é o
+ * que a trava de datas (src/lib/admissionDate.ts) confere antes do envio.
+ */
+export function dataAdmissaoBruta(cells: string[], header: string[]): string {
+  return getField(cells, header, COLUNAS_ADMISSAO);
+}
+
 /**
  * Mapeia uma linha de CSV para os campos de collaborators, usando os aliases
  * de coluna conhecidos — inclusive os do formato novo da planilha do RH
@@ -255,6 +266,6 @@ export function mapCollaboratorRow(cells: string[], header: string[]): Collabora
     sector: getFieldUpper(cells, header, ['setor', 'sector', 'area', 'área']),
     leader: getFieldUpper(cells, header, ['lider_email', 'lider email', 'lider', 'líder', 'leader', 'gestor']),
     activity: getFieldUpper(cells, header, ['atividade', 'activity', 'funcao real', 'equipamento']),
-    admission_date: parseBrDate(getField(cells, header, ['data de admissão', 'data de admissao', 'data admissao', 'admissao', 'admission'])),
+    admission_date: parseBrDate(dataAdmissaoBruta(cells, header)),
   };
 }
